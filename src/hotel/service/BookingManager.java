@@ -1,16 +1,22 @@
 package hotel.service;
 
+import hotel.data.BookingRepository;
 import hotel.model.Booking;
 import hotel.model.BookingType;
 
-import java.util.ArrayList;
 import java.util.List;
 
 public class BookingManager {
-    private final List<Booking> bookings = new ArrayList<>();
 
+    private final BookingRepository repository;
+
+    public BookingManager(BookingRepository repository) {
+        this.repository = repository;
+    }
+
+    /** Текущий список бронирований (зеркало кэша репозитория). */
     public List<Booking> getBookings() {
-        return bookings;
+        return repository.getAll();
     }
 
     private static String normName(String s) {
@@ -78,18 +84,22 @@ public class BookingManager {
             b.setDiscountPercent(0.0);
         }
 
-        for (Booking existing : bookings) {
+        List<Booking> all = repository.getAll();
+        for (Booking existing : all) {
             if (sameBooking(existing, b)) {
                 throw new BookingException("Такое бронирование уже существует");
             }
         }
+
         b.setPricePerNight(round2(b.getPricePerNight()));
         b.setDiscountPercent(round2(b.getDiscountPercent()));
-        bookings.add(b);
+
+        repository.add(b);
     }
 
     public void update(int index, Booking b) {
-        if (index < 0 || index >= bookings.size()) {
+        List<Booking> all = repository.getAll();
+        if (index < 0 || index >= all.size()) {
             throw new BookingException("Неверный индекс");
         }
         if (b == null) {
@@ -104,46 +114,59 @@ public class BookingManager {
             b.setDiscountPercent(0.0);
         }
 
-        for (int i = 0; i < bookings.size(); i++) {
+        for (int i = 0; i < all.size(); i++) {
             if (i == index) continue;
-            if (sameBooking(bookings.get(i), b)) {
+            if (sameBooking(all.get(i), b)) {
                 throw new BookingException("Такое бронирование уже существует");
             }
         }
+
         b.setPricePerNight(round2(b.getPricePerNight()));
         b.setDiscountPercent(round2(b.getDiscountPercent()));
-        bookings.set(index, b);
+
+        repository.update(index, b);
     }
 
     public void remove(int index) {
-        if (index < 0 || index >= bookings.size()) {
+        List<Booking> all = repository.getAll();
+        if (index < 0 || index >= all.size()) {
             throw new BookingException("Неверный индекс");
         }
-        bookings.remove(index);
+        repository.remove(index);
+    }
+
+    public void clear() {
+        repository.clear();
+    }
+
+    /** Явно перечитать данные из БД (если нужно). */
+    public void reloadFromDb() {
+        repository.reloadFromDb();
     }
 
     public double averageFinalCost() {
-        if (bookings.isEmpty()) {
+        List<Booking> all = repository.getAll();
+        if (all.isEmpty()) {
             throw new BookingException("Список пуст, среднее значение не определено");
         }
         double sum = 0.0;
-        for (Booking b : bookings) {
+        for (Booking b : all) {
             sum += b.finalCost();
         }
-        return round2(sum / bookings.size());
+        return round2(sum / all.size());
     }
 
     public double totalFinalCost() {
+        List<Booking> all = repository.getAll();
         double sum = 0.0;
-        for (Booking b : bookings) {
+        for (Booking b : all) {
             sum += b.finalCost();
         }
         return round2(sum);
     }
 
     /**
-     * Массовое изменение цены для всех бронирований.
-     * @param percent процент изменения, например +10 или -15.
+     * Массовое изменение цены за ночь для всех бронирований.
      */
     public void changeAllPrices(double percent) {
         double factor = 1.0 + percent / 100.0;
@@ -153,10 +176,14 @@ public class BookingManager {
         if (percent > 1000) {
             throw new BookingException("Процент слишком велик");
         }
-        for (Booking b : bookings) {
+
+        List<Booking> all = repository.getAll();
+        for (int i = 0; i < all.size(); i++) {
+            Booking b = all.get(i);
             double newPrice = round2(b.getPricePerNight() * factor);
             validatePrice(newPrice);
             b.setPricePerNight(newPrice);
+            repository.update(i, b);
         }
     }
 }

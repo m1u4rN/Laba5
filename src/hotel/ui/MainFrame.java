@@ -1,5 +1,7 @@
 package hotel.ui;
 
+import hotel.data.BookingRepository;
+import hotel.data.SqliteBookingRepository;
 import hotel.io.CsvIO;
 import hotel.io.CsvIO.ImportResult;
 import hotel.model.Booking;
@@ -14,12 +16,16 @@ import java.io.File;
 
 public class MainFrame extends JFrame {
 
-    private final BookingManager manager = new BookingManager();
+    // Репозиторий + менеджер теперь работают поверх БД SQLite
+    private final BookingRepository repository =
+            new SqliteBookingRepository("jdbc:sqlite:hotel.db");
+
+    private final BookingManager manager = new BookingManager(repository);
     private final BookingTableModel model = new BookingTableModel(manager);
     private final JTable table = new JTable(model);
 
     public MainFrame() {
-        super("Система бронирования отеля");
+        super("Система бронирования отеля (SQLite)");
         setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
         initUi();
         pack();
@@ -40,8 +46,8 @@ public class MainFrame extends JFrame {
         JButton btnAdd = new JButton("Добавить");
         JButton btnEdit = new JButton("Изменить");
         JButton btnDelete = new JButton("Удалить");
-        JButton btnImport = new JButton("Импорт CSV");
-        JButton btnExport = new JButton("Экспорт CSV");
+        JButton btnImport = new JButton("Импорт CSV → БД");
+        JButton btnExport = new JButton("Экспорт БД → CSV");
         JButton btnStats = new JButton("Статистика");
         JButton btnChangePrices = new JButton("Изменить цены");
 
@@ -116,8 +122,9 @@ public class MainFrame extends JFrame {
         }
     }
 
+    /** Импорт из CSV в БД через BookingManager (manager.add → репозиторий → SQLite). */
     private void onImport() {
-        JFileChooser fc = createFileChooser("Импорт CSV");
+        JFileChooser fc = createFileChooser("Импорт CSV в БД");
         int res = fc.showOpenDialog(this);
         if (res != JFileChooser.APPROVE_OPTION) return;
 
@@ -137,8 +144,9 @@ public class MainFrame extends JFrame {
         }
     }
 
+    /** Экспорт текущего состояния БД в CSV. */
     private void onExport() {
-        JFileChooser fc = createFileChooser("Экспорт CSV");
+        JFileChooser fc = createFileChooser("Экспорт БД в CSV");
         int res = fc.showSaveDialog(this);
         if (res != JFileChooser.APPROVE_OPTION) return;
 
@@ -181,6 +189,7 @@ public class MainFrame extends JFrame {
         s = s.trim().replace(" ", "");
         if (s.isEmpty()) return;
         s = s.replace(',', '.');
+
         try {
             double percent = Double.parseDouble(s);
             manager.changeAllPrices(percent);
